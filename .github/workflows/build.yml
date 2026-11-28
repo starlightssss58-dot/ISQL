@@ -16,14 +16,13 @@ jobs:
 
       - name: Apply source overrides
         run: |
+          T=proj/app/src/main/java/com/sahlisoft/sqlconsole
           D=overrides/app/src/main/java/com/sahlisoft/sqlconsole
-          if [ ! -d "$D" ]; then
-            echo "ERROR: folder $D not found in the repository"
-            echo "Repository files:"; find . -path ./.git -prune -o -type f -print | head -50
-            exit 1
-          fi
-          cp -v "$D"/*.kt proj/app/src/main/java/com/sahlisoft/sqlconsole/
-          grep -c "TerminalView" proj/app/src/main/java/com/sahlisoft/sqlconsole/ConsoleScreen.kt
+          if [ -d "$D" ]; then SRC="$D"; else SRC="."; fi
+          echo "Using Kotlin files from: $SRC"
+          ls "$SRC"/*.kt
+          cp -v "$SRC"/*.kt "$T"/
+          grep -c "TerminalView" "$T/ConsoleScreen.kt"
 
       - name: Patch Jaybird for Android
         run: |
