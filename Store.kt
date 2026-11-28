@@ -81,6 +81,12 @@ class Store(context: Context) {
         p.edit().putString("viewMode", v).apply()
     }
 
+    fun blobAll(): Boolean = p.getBoolean("blobAll", false)
+
+    fun saveBlobAll(v: Boolean) {
+        p.edit().putBoolean("blobAll", v).apply()
+    }
+
     // ---- Templates (defaults are used until the user changes them) ----
 
     fun templates(): List<Pair<String, String>> {

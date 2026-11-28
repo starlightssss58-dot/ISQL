@@ -38,6 +38,10 @@ class ConsoleVM(app: Application) : AndroidViewModel(app) {
     var viewMode by mutableStateOf(store.viewMode())
         private set
 
+    // SET BLOBDISPLAY (client-side, like isql)
+    var blobAll by mutableStateOf(store.blobAll())
+        private set
+
     // Templates
     var templates by mutableStateOf(store.templates())
         private set
@@ -85,10 +89,43 @@ class ConsoleVM(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private val blobCmd = Regex(
+        "^SET\\s+BLOB\\s*(?:DISPLAY)?\\s*(ALL|OFF|\\d+)$",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /** Handles isql-style SET BLOBDISPLAY here; returns the rest of the script to send to the server. */
+    private fun extractSettings(raw: String): Pair<String, List<Pair<String, String>>> {
+        if (raw.uppercase().startsWith("EXECUTE BLOCK")) return raw to emptyList()
+        val rest = mutableListOf<String>()
+        val notes = mutableListOf<Pair<String, String>>()
+        for (st in SqlSplit.split(raw)) {
+            val m = blobCmd.matchEntire(st.trim())
+            if (m != null) {
+                val v = m.groupValues[1].uppercase()
+                val on = v != "OFF"
+                blobAll = on
+                store.saveBlobAll(on)
+                notes.add(st.trim() to (if (on) "BLOB display is ON: BLOB contents are shown as text." else "BLOB display is OFF."))
+            } else {
+                rest.add(st)
+            }
+        }
+        return rest.joinToString(";\n") to notes
+    }
+
     fun run() {
         if (running) return
-        val script = sql.trim()
-        if (script.isEmpty()) return
+        val raw = sql.trim()
+        if (raw.isEmpty()) return
+        val (script, notes) = extractSettings(raw)
+        if (script.isEmpty()) {
+            val lines = notes.flatMap { listOf(TLine("SQL> ${it.first};", TLine.CMD), TLine(it.second, TLine.INFO)) }
+            transcript = (transcript + lines).takeLast(120)
+            status = notes.lastOrNull()?.second ?: "Done"
+            pushHistory(raw)
+            return
+        }
         if (!config.isComplete) {
             val msg = "Set the server IP and database alias in Settings first."
             error = msg
@@ -99,8 +136,9 @@ class ConsoleVM(app: Application) : AndroidViewModel(app) {
         error = null
         status = "Running…"
         val cfg = config
+        val showBlob = blobAll
         viewModelScope.launch {
-            val out = withContext(Dispatchers.IO) { Db.run(cfg, script) }
+            val out = withContext(Dispatchers.IO) { Db.run(cfg, script, showBlob) }
             blocks = out.blocks
             error = out.error
             selected = out.blocks.indexOfLast { it is ResultBlock.Table }.coerceAtLeast(0)
@@ -113,14 +151,20 @@ class ConsoleVM(app: Application) : AndroidViewModel(app) {
                 else -> "Done in ${out.millis} ms"
             }
             lastOk = out.error == null
-            appendTranscript(script, out, cfg)
-            pushHistory(script)
+            appendTranscript(script, out, cfg, notes)
+            pushHistory(raw)
             running = false
         }
     }
 
-    private fun appendTranscript(script: String, out: RunOutcome, cfg: ConnConfig) {
+    private fun appendTranscript(
+        script: String, out: RunOutcome, cfg: ConnConfig, notes: List<Pair<String, String>>,
+    ) {
         val items = mutableListOf<TLine>()
+        for (n in notes) {
+            items.add(TLine("SQL> ${n.first};", TLine.CMD))
+            items.add(TLine(n.second, TLine.INFO))
+        }
         fun echo(text: String) {
             val body = text.trim().lines()
                 .mapIndexed { i, l -> (if (i == 0) "SQL> " else "CON> ") + l }
