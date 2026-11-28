@@ -20,7 +20,7 @@ jobs:
           D=overrides/app/src/main/java/com/sahlisoft/sqlconsole
           if [ -d "$D" ]; then SRC="$D"; else SRC="."; fi
           echo "Repo .kt files:"; ls "$SRC"/*.kt
-          for n in ConsoleScreen ConsoleVM MainActivity SettingsScreen Store Isql; do
+          for n in ConsoleScreen ConsoleVM MainActivity SettingsScreen Store Isql Db; do
             f=$({ ls "$SRC/$n.kt"; ls -v "$SRC/$n"-*.kt; } 2>/dev/null | tail -n 1) || true
             if [ -z "$f" ]; then echo "ERROR: $n.kt not found"; exit 1; fi
             echo "USING $n <- $f"
