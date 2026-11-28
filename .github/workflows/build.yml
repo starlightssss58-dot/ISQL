@@ -90,7 +90,14 @@ jobs:
 
       - name: Build debug APK
         working-directory: proj
-        run: gradle assembleDebug --console=plain
+        run: |
+          set +e
+          gradle assembleDebug --console=plain 2>&1 | tee build.log
+          code=${PIPESTATUS[0]}
+          if [ "$code" -ne 0 ]; then
+            grep -E "^e: " build.log | sed 's#file://##' | sed 's#.*/sqlconsole/##' | head -25 | while read -r l; do echo "::error::$l"; done
+          fi
+          exit $code
 
       - uses: actions/upload-artifact@v4
         with:
