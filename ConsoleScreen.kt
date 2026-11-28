@@ -141,7 +141,7 @@ private fun ClassicView(vm: ConsoleVM, onSettings: () -> Unit) {
         }
 
         when (cur) {
-            is ResultBlock.Table -> tableItems(cur, widths, hScroll)
+            is ResultBlock.Table -> tableItems(cur, widths, hScroll, vm.blobAll)
             is ResultBlock.Message -> item {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
@@ -170,7 +170,9 @@ private fun columnWidths(t: ResultBlock.Table): List<Dp> = t.columns.indices.map
     (maxOf(t.columns[i].length, longest) * 8 + 24).coerceIn(72, 300).dp
 }
 
-private fun LazyListScope.tableItems(t: ResultBlock.Table, widths: List<Dp>, hScroll: ScrollState) {
+private fun LazyListScope.tableItems(
+    t: ResultBlock.Table, widths: List<Dp>, hScroll: ScrollState, full: Boolean,
+) {
     item {
         Row(
             Modifier
@@ -194,7 +196,7 @@ private fun LazyListScope.tableItems(t: ResultBlock.Table, widths: List<Dp>, hSc
         ) {
             Cell((r + 1).toString(), 44.dp, muted = true)
             row.forEachIndexed { i, v ->
-                Cell(v ?: "<null>", widths.getOrElse(i) { 72.dp }, isNull = v == null)
+                Cell(v ?: "<null>", widths.getOrElse(i) { 72.dp }, isNull = v == null, full = full)
             }
         }
     }
@@ -207,7 +209,28 @@ private fun Cell(
     bold: Boolean = false,
     muted: Boolean = false,
     isNull: Boolean = false,
+    full: Boolean = false,
 ) {
+    if (full) {
+        // Show the complete value: split long text into several Text pieces
+        Column(
+            Modifier
+                .width(width)
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+        ) {
+            val parts = if (text.isEmpty()) listOf("") else text.chunked(1500)
+            parts.forEach { part ->
+                Text(
+                    text = part,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 13.sp,
+                    fontStyle = if (isNull) FontStyle.Italic else FontStyle.Normal,
+                    color = if (muted || isNull) Muted else TextC,
+                )
+            }
+        }
+        return
+    }
     Text(
         text = text,
         modifier = Modifier
@@ -359,7 +382,7 @@ private fun HeaderBar(vm: ConsoleVM, onSettings: () -> Unit) {
             modifier = Modifier.weight(1f),
         )
         TextButton(
-            onClick = { vm.setViewMode(if (vm.viewMode == "classic") "console" else "classic") },
+            onClick = { vm.changeView(if (vm.viewMode == "classic") "console" else "classic") },
         ) { Text(if (vm.viewMode == "classic") "isql view" else "Classic view") }
         IconButton(onClick = onSettings) {
             Icon(Icons.Filled.Settings, contentDescription = "Settings")
