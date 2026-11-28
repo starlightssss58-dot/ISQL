@@ -19,10 +19,16 @@ jobs:
           T=proj/app/src/main/java/com/sahlisoft/sqlconsole
           D=overrides/app/src/main/java/com/sahlisoft/sqlconsole
           if [ -d "$D" ]; then SRC="$D"; else SRC="."; fi
-          echo "Using Kotlin files from: $SRC"
-          ls "$SRC"/*.kt
-          cp -v "$SRC"/*.kt "$T"/
-          grep -c "TerminalView" "$T/ConsoleScreen.kt"
+          echo "Repo .kt files:"; ls "$SRC"/*.kt
+          for n in ConsoleScreen ConsoleVM MainActivity SettingsScreen Store Isql; do
+            f=$({ ls "$SRC/$n.kt"; ls -v "$SRC/$n"-*.kt; } 2>/dev/null | tail -n 1) || true
+            if [ -z "$f" ]; then echo "ERROR: $n.kt not found"; exit 1; fi
+            echo "USING $n <- $f"
+            cp "$f" "$T/$n.kt"
+          done
+          grep -q "changeView" "$T/ConsoleScreen.kt" || { echo "ERROR: ConsoleScreen.kt is an OLD version"; exit 1; }
+          grep -q "changeTheme" "$T/SettingsScreen.kt" || { echo "ERROR: SettingsScreen.kt is an OLD version"; exit 1; }
+          grep -q "fun changeTheme" "$T/ConsoleVM.kt" || { echo "ERROR: ConsoleVM.kt is an OLD version"; exit 1; }
 
       - name: Patch Jaybird for Android
         run: |
