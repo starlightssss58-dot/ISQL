@@ -524,7 +524,11 @@ private fun TemplatesDialog(vm: ConsoleVM, onClose: () -> Unit) {
                         IconButton(
                             onClick = {
                                 vm.deleteTemplate(i)
-                                if (editing == i) resetForm() else if (editing > i) editing -= 1
+                                if (editing == i) {
+                                    resetForm()
+                                } else if (editing > i) {
+                                    editing = editing - 1
+                                }
                             },
                         ) { Icon(Icons.Filled.Delete, contentDescription = "Delete") }
                     }
