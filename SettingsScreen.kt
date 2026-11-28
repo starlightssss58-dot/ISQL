@@ -79,13 +79,13 @@ fun SettingsScreen(vm: ConsoleVM, onDone: () -> Unit) {
                 "Theme",
                 listOf("System" to "system", "Light" to "light", "Dark" to "dark"),
                 vm.themeMode,
-            ) { vm.setThemeMode(it) }
+            ) { vm.changeTheme(it) }
 
             ChipGroup(
                 "Main screen view",
                 listOf("isql (console)" to "console", "Classic" to "classic"),
                 vm.viewMode,
-            ) { vm.setViewMode(it) }
+            ) { vm.changeView(it) }
 
             Field("Server IP", d.host, { d = d.copy(host = it) }, KeyboardType.Uri)
             Field("Port", d.port, { d = d.copy(port = it) }, KeyboardType.Number)

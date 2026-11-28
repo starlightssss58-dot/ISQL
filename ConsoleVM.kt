@@ -63,12 +63,12 @@ class ConsoleVM(app: Application) : AndroidViewModel(app) {
         testText = null
     }
 
-    fun setThemeMode(m: String) {
+    fun changeTheme(m: String) {
         themeMode = m
         store.saveThemeMode(m)
     }
 
-    fun setViewMode(m: String) {
+    fun changeView(m: String) {
         viewMode = m
         store.saveViewMode(m)
     }
@@ -181,25 +181,25 @@ class ConsoleVM(app: Application) : AndroidViewModel(app) {
 
     private fun clean(s: String) = s.replace('\u0001', ' ').replace('\u0002', ' ').trim()
 
-    private fun setTemplates(list: List<Pair<String, String>>) {
+    private fun storeTemplates(list: List<Pair<String, String>>) {
         templates = list
         store.saveTemplates(list)
     }
 
     fun addTemplate(name: String, body: String) {
-        setTemplates(templates + listOf(clean(name) to clean(body)))
+        storeTemplates(templates + listOf(clean(name) to clean(body)))
     }
 
     fun updateTemplate(index: Int, name: String, body: String) {
         if (index !in templates.indices) return
         val list = templates.toMutableList()
         list[index] = clean(name) to clean(body)
-        setTemplates(list)
+        storeTemplates(list)
     }
 
     fun deleteTemplate(index: Int) {
         if (index !in templates.indices) return
-        setTemplates(templates.filterIndexed { i, _ -> i != index })
+        storeTemplates(templates.filterIndexed { i, _ -> i != index })
     }
 
     fun resetTemplates() {
