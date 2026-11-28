@@ -14,13 +14,46 @@ jobs:
       - name: Unzip project
         run: unzip -q *.zip -d proj
 
+      - name: Apply source overrides
+        run: |
+          D=overrides/app/src/main/java/com/sahlisoft/sqlconsole
+          if [ ! -d "$D" ]; then
+            echo "ERROR: folder $D not found in the repository"
+            echo "Repository files:"; find . -path ./.git -prune -o -type f -print | head -50
+            exit 1
+          fi
+          cp -v "$D"/*.kt proj/app/src/main/java/com/sahlisoft/sqlconsole/
+          grep -c "TerminalView" proj/app/src/main/java/com/sahlisoft/sqlconsole/ConsoleScreen.kt
+
       - name: Patch Jaybird for Android
         run: |
           mkdir -p proj/app/libs
           python3 - <<'PY'
           import re, sys, urllib.request, zipfile
-          url = "https://repo1.maven.org/maven2/org/firebirdsql/jdbc/jaybird/5.0.5.java11/jaybird-5.0.5.java11.jar"
-          urllib.request.urlretrieve(url, "jaybird-orig.jar")
+          path = "org/firebirdsql/jdbc/jaybird/5.0.5.java11/jaybird-5.0.5.java11.jar"
+          mirrors = [
+              "https://repo1.maven.org/maven2/",
+              "https://repo.maven.apache.org/maven2/",
+              "https://maven-central.storage-download.googleapis.com/maven2/",
+          ]
+          import time
+          done = False
+          for attempt in range(6):
+              for m in mirrors:
+                  try:
+                      req = urllib.request.Request(m + path, headers={"User-Agent": "Mozilla/5.0"})
+                      with urllib.request.urlopen(req, timeout=60) as r, open("jaybird-orig.jar", "wb") as f:
+                          f.write(r.read())
+                      done = True
+                      print("downloaded from", m)
+                      break
+                  except Exception as e:
+                      print("failed", m, e)
+              if done:
+                  break
+              time.sleep(15 * (attempt + 1))
+          if not done:
+              sys.exit("Could not download Jaybird")
           old = b"\x01\x00\x08" + b"\\{(\\d+)}"
           new = b"\x01\x00\x09" + b"\\{(\\d+)\\}"
           patched = 0
