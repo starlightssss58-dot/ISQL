@@ -3,6 +3,7 @@ package com.sahlisoft.sqlconsole
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -15,12 +16,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -54,10 +58,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
@@ -69,6 +77,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 
 @Composable
 fun ConsoleScreen(vm: ConsoleVM, onSettings: () -> Unit) {
@@ -81,6 +90,15 @@ fun ConsoleScreen(vm: ConsoleVM, onSettings: () -> Unit) {
 
 @Composable
 private fun ClassicView(vm: ConsoleVM, onSettings: () -> Unit) {
+    val listState = rememberLazyListState()
+    Box(Modifier.fillMaxSize().background(Bg)) {
+        ClassicList(vm, onSettings, listState)
+        FastScrollbar(listState, Modifier.align(Alignment.TopEnd))
+    }
+}
+
+@Composable
+private fun ClassicList(vm: ConsoleVM, onSettings: () -> Unit, listState: LazyListState) {
     val hScroll = rememberScrollState()
     val cur = vm.blocks.getOrNull(vm.selected)
     val widths = remember(cur) {
@@ -88,10 +106,11 @@ private fun ClassicView(vm: ConsoleVM, onSettings: () -> Unit) {
     }
 
     LazyColumn(
+        state = listState,
         modifier = Modifier
             .fillMaxSize()
             .background(Bg),
-        contentPadding = PaddingValues(12.dp),
+        contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 22.dp, bottom = 12.dp),
     ) {
         item { HeaderBar(vm, onSettings) }
 
@@ -279,6 +298,7 @@ private fun TerminalView(vm: ConsoleVM, onSettings: () -> Unit) {
                 .fillMaxWidth()
                 .weight(1f),
         ) {
+            Box(Modifier.fillMaxSize()) {
             if (vm.transcript.isEmpty()) {
                 Text(
                     "Firebird SQL Console\nType a statement below and press Run.",
@@ -291,7 +311,7 @@ private fun TerminalView(vm: ConsoleVM, onSettings: () -> Unit) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(10.dp),
+                contentPadding = PaddingValues(start = 10.dp, top = 10.dp, end = 22.dp, bottom = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 items(vm.transcript) { line ->
@@ -323,6 +343,8 @@ private fun TerminalView(vm: ConsoleVM, onSettings: () -> Unit) {
                         )
                     }
                 }
+            }
+            FastScrollbar(listState, Modifier.align(Alignment.TopEnd))
             }
         }
 
@@ -619,6 +641,70 @@ private fun ErrorBox(message: String) {
                 fontFamily = FontFamily.Monospace,
                 fontSize = 13.sp,
                 color = ErrorRed,
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Fast scrollbar: always visible, drag the thumb to move quickly
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun FastScrollbar(state: LazyListState, modifier: Modifier = Modifier) {
+    val info = state.layoutInfo
+    val total = info.totalItemsCount
+    val sizes = remember(total) { HashMap<Int, Int>() }
+    for (v in info.visibleItemsInfo) sizes[v.index] = v.size
+
+    val viewport = (info.viewportEndOffset - info.viewportStartOffset).toFloat()
+    val density = LocalDensity.current
+    val minThumb = with(density) { 48.dp.toPx() }
+
+    var known = 0f
+    for (sz in sizes.values) known += sz
+    val avg = if (sizes.isEmpty()) 0f else known / sizes.size
+    val est = known + (total - sizes.size) * avg
+
+    var before = 0f
+    for (i in 0 until state.firstVisibleItemIndex) before += sizes[i]?.toFloat() ?: avg
+    before += state.firstVisibleItemScrollOffset
+
+    val range = est - viewport
+    val show = total > 0 && viewport > 0f && range > viewport * 0.05f
+    val thumbPx = if (show) (viewport * viewport / est).coerceAtLeast(minThumb).coerceAtMost(viewport) else 0f
+    val frac = if (show) (before / range).coerceIn(0f, 1f) else 0f
+    val top = frac * (viewport - thumbPx)
+    val ratio by rememberUpdatedState(
+        if (show && viewport - thumbPx > 1f) range / (viewport - thumbPx) else 0f,
+    )
+    var dragging by remember { mutableStateOf(false) }
+
+    if (show) {
+        Box(
+            modifier
+                .offset { IntOffset(0, top.roundToInt()) }
+                .width(28.dp)
+                .height(with(density) { thumbPx.toDp() })
+                .pointerInput(Unit) {
+                    detectVerticalDragGestures(
+                        onDragStart = { dragging = true },
+                        onDragEnd = { dragging = false },
+                        onDragCancel = { dragging = false },
+                    ) { change, dragAmount ->
+                        change.consume()
+                        state.dispatchRawDelta(dragAmount * ratio)
+                    }
+                },
+            contentAlignment = Alignment.CenterEnd,
+        ) {
+            Box(
+                Modifier
+                    .padding(end = 3.dp)
+                    .width(if (dragging) 12.dp else 8.dp)
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Green.copy(alpha = if (dragging) 1f else 0.8f)),
             )
         }
     }
